@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Zap,
   Palette,
@@ -21,28 +21,54 @@ import {
   Clock,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
-
-// ─── Demo Data (showcases the API pattern) ──────────────────────────────────
-
-interface DemoTransaction {
-  id: string;
-  label: string;
-  amount: number;
-  date: string;
-}
-
-const DEMO_TRANSACTIONS: DemoTransaction[] = [
-  { id: "d1", label: "Stripe Webhook", amount: 249.0, date: "Just now" },
-  { id: "d2", label: "AWS Lambda", amount: -12.5, date: "2 min ago" },
-  { id: "d3", label: "Vercel Deploy", amount: -4.0, date: "1 hour ago" },
-  { id: "d4", label: "Client Payment", amount: 1200.0, date: "Yesterday" },
-];
+import type { AppData } from "@/types";
 
 // ─── Landing Page ────────────────────────────────────────────────────────────
 
 export default function LandingPage() {
   const [copied, setCopied] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [data, setData] = useState<AppData | null>(null);
+  const [sendAmount, setSendAmount] = useState("");
+  const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
+
+  const showToast = useCallback((message: string, type: "success" | "error") => {
+    setToast({ message, type });
+  }, []);
+
+  // Clear toast timeout safely
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  // Fetch initial data
+  useEffect(() => {
+    let active = true;
+    async function loadData() {
+      try {
+        const res = await fetch("/api/pay");
+        const json = await res.json();
+        if (active) {
+          setData(json);
+        }
+      } catch {
+        if (active) {
+          showToast("Failed to load demo data", "error");
+        }
+      }
+    }
+    loadData();
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
+
   const copyCommand = useCallback(() => {
     navigator.clipboard.writeText(
       "git clone https://github.com/your-username/tenex-scaffold.git"
@@ -50,6 +76,36 @@ export default function LandingPage() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }, []);
+
+  const handleSendAction = async () => {
+    const amount = parseFloat(sendAmount);
+    if (isNaN(amount) || amount <= 0) {
+      showToast("Enter a valid amount", "error");
+      return;
+    }
+
+    setSending(true);
+    try {
+      const res = await fetch("/api/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount }),
+      });
+      const json = await res.json();
+
+      if (json.success) {
+        setData(json.data);
+        setSendAmount("");
+        showToast(`$${amount.toFixed(2)} sent successfully!`, "success");
+      } else {
+        showToast(json.error || "Payment failed", "error");
+      }
+    } catch {
+      showToast("Network error", "error");
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <>
@@ -240,44 +296,54 @@ export default function LandingPage() {
             </span>
           </div>
           <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 overflow-hidden">
-            {DEMO_TRANSACTIONS.map((txn) => (
-              <div
-                key={txn.id}
-                className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-800/50 last:border-b-0 transition-colors duration-150 hover:bg-zinc-800/30"
-              >
-                <div className="flex items-center gap-3">
-                  <div
+            {!data ? (
+              <div className="px-5 py-8 text-center text-zinc-500 text-sm">
+                Loading demo feed...
+              </div>
+            ) : data.goPay.transactions.length === 0 ? (
+              <div className="px-5 py-8 text-center text-zinc-500 text-sm">
+                No transactions yet. Open the demo drawer to send money!
+              </div>
+            ) : (
+              data.goPay.transactions.map((txn) => (
+                <div
+                  key={txn.id}
+                  className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-800/50 last:border-b-0 transition-colors duration-150 hover:bg-zinc-800/30"
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={cn(
+                        "w-8 h-8 rounded-lg flex items-center justify-center",
+                        txn.amount < 0
+                          ? "bg-red-500/10 text-red-400"
+                          : "bg-emerald-500/10 text-emerald-400"
+                      )}
+                    >
+                      {txn.amount < 0 ? (
+                        <ArrowUpRight size={16} />
+                      ) : (
+                        <ArrowDownLeft size={16} />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-zinc-200">
+                        {txn.type}
+                      </p>
+                      <p className="text-xs text-zinc-600">{txn.date}</p>
+                    </div>
+                  </div>
+                  <span
                     className={cn(
-                      "w-8 h-8 rounded-lg flex items-center justify-center",
-                      txn.amount < 0
-                        ? "bg-red-500/10 text-red-400"
-                        : "bg-emerald-500/10 text-emerald-400"
+                      "font-mono text-sm font-medium",
+                      txn.amount < 0 ? "text-red-400" : "text-emerald-400"
                     )}
                   >
-                    {txn.amount < 0 ? (
-                      <ArrowUpRight size={16} />
-                    ) : (
-                      <ArrowDownLeft size={16} />
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-zinc-200">
-                      {txn.label}
-                    </p>
-                    <p className="text-xs text-zinc-600">{txn.date}</p>
-                  </div>
+                    {txn.amount < 0 ? "-" : "+"}$
+                    {Math.abs(txn.amount).toFixed(2)}
+                  </span>
                 </div>
-                <span
-                  className={cn(
-                    "font-mono text-sm font-medium",
-                    txn.amount < 0 ? "text-red-400" : "text-emerald-400"
-                  )}
-                >
-                  {txn.amount < 0 ? "-" : "+"}$
-                  {Math.abs(txn.amount).toFixed(2)}
-                </span>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </section>
 
@@ -364,12 +430,12 @@ export default function LandingPage() {
                   Demo Balance
                 </p>
                 <p className="text-3xl font-bold tracking-tight tabular-nums bg-gradient-to-br from-zinc-100 to-zinc-400 bg-clip-text text-transparent">
-                  $4,280.00
+                  {data ? `$${data.user.walletBalance.toFixed(2)}` : "$0.00"}
                 </p>
                 <div className="flex gap-2 mt-4">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400">
                     <TrendingUp size={12} />
-                    +12.5%
+                    Active
                   </span>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-zinc-800 text-zinc-400">
                     <Clock size={12} />
@@ -381,7 +447,7 @@ export default function LandingPage() {
               {/* Demo input */}
               <div className="mb-8">
                 <h3 className="text-sm font-medium text-zinc-400 mb-3">
-                  Example Action
+                  Send Money Demo
                 </h3>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
@@ -393,15 +459,24 @@ export default function LandingPage() {
                       type="number"
                       className="w-full py-3 pl-7 pr-4 bg-zinc-950 border border-zinc-800 rounded-xl text-zinc-100 text-base font-[inherit] outline-none transition-all duration-200 focus:border-violet-500 focus:ring-[3px] focus:ring-violet-500/15 placeholder:text-zinc-600"
                       placeholder="0.00"
+                      value={sendAmount}
+                      onChange={(e) => setSendAmount(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleSendAction()}
                       min="0"
                       step="0.01"
                     />
                   </div>
                   <button
                     id="demo-action-btn"
-                    className="px-5 py-3 bg-gradient-to-br from-violet-600 to-violet-400 text-white border-none rounded-xl text-[15px] font-semibold font-[inherit] cursor-pointer transition-all duration-200 flex items-center gap-2 hover:shadow-[0_0_30px_rgba(167,139,250,0.15)] hover:-translate-y-px active:translate-y-0"
+                    className="px-5 py-3 bg-gradient-to-br from-violet-600 to-violet-400 text-white border-none rounded-xl text-[15px] font-semibold font-[inherit] cursor-pointer transition-all duration-200 flex items-center gap-2 hover:shadow-[0_0_30px_rgba(167,139,250,0.15)] hover:-translate-y-px active:translate-y-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                    onClick={handleSendAction}
+                    disabled={sending || !sendAmount}
                   >
-                    <Send size={16} />
+                    {sending ? (
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <Send size={16} />
+                    )}
                     Send
                   </button>
                 </div>
@@ -413,58 +488,81 @@ export default function LandingPage() {
                   Transaction Feed
                 </h3>
                 <div className="space-y-1">
-                  {DEMO_TRANSACTIONS.map((txn) => (
-                    <div
-                      key={txn.id}
-                      className="flex items-center justify-between py-3.5 border-b border-zinc-800/50 last:border-b-0"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div
+                  {!data ? (
+                    <div className="py-4 text-center text-zinc-600 text-xs">
+                      Loading transactions...
+                    </div>
+                  ) : data.goPay.transactions.length === 0 ? (
+                    <div className="py-4 text-center text-zinc-600 text-xs">
+                      No transactions recorded.
+                    </div>
+                  ) : (
+                    data.goPay.transactions.map((txn) => (
+                      <div
+                        key={txn.id}
+                        className="flex items-center justify-between py-3.5 border-b border-zinc-800/50 last:border-b-0"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={cn(
+                              "w-7 h-7 rounded-md flex items-center justify-center",
+                              txn.amount < 0
+                                ? "bg-red-500/10 text-red-400"
+                                : "bg-emerald-500/10 text-emerald-400"
+                            )}
+                          >
+                            {txn.amount < 0 ? (
+                              <ArrowUpRight size={14} />
+                            ) : (
+                              <ArrowDownLeft size={14} />
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-sm text-zinc-200">{txn.type}</p>
+                            <p className="text-xs text-zinc-600">{txn.date}</p>
+                          </div>
+                        </div>
+                        <span
                           className={cn(
-                            "w-7 h-7 rounded-md flex items-center justify-center",
+                            "font-mono text-sm",
                             txn.amount < 0
-                              ? "bg-red-500/10 text-red-400"
-                              : "bg-emerald-500/10 text-emerald-400"
+                              ? "text-red-400"
+                              : "text-emerald-400"
                           )}
                         >
-                          {txn.amount < 0 ? (
-                            <ArrowUpRight size={14} />
-                          ) : (
-                            <ArrowDownLeft size={14} />
-                          )}
-                        </div>
-                        <div>
-                          <p className="text-sm text-zinc-200">{txn.label}</p>
-                          <p className="text-xs text-zinc-600">{txn.date}</p>
-                        </div>
+                          {txn.amount < 0 ? "-" : "+"}$
+                          {Math.abs(txn.amount).toFixed(2)}
+                        </span>
                       </div>
-                      <span
-                        className={cn(
-                          "font-mono text-sm",
-                          txn.amount < 0
-                            ? "text-red-400"
-                            : "text-emerald-400"
-                        )}
-                      >
-                        {txn.amount < 0 ? "-" : "+"}$
-                        {Math.abs(txn.amount).toFixed(2)}
-                      </span>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
 
               {/* Drawer footer */}
               <div className="mt-8 pt-6 border-t border-zinc-800">
                 <p className="text-xs text-zinc-600 text-center">
-                  This drawer demonstrates the slide-in panel, gradient cards,
-                  input fields, buttons, and transaction list patterns included
-                  in the scaffold.
+                  This drawer demonstrates fullstack API route integration, updating 
+                  global state dynamically on successful payload execution.
                 </p>
               </div>
             </div>
           </div>
         </>
+      )}
+
+      {/* ── Toast Notification ── */}
+      {toast && (
+        <div
+          className={cn(
+            "fixed bottom-6 left-1/2 -translate-x-1/2 px-5 py-3 rounded-xl text-sm font-medium z-[60] animate-toast-in shadow-[0_10px_40px_rgba(0,0,0,0.5)]",
+            toast.type === "success"
+              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/20"
+              : "bg-red-500/15 text-red-400 border border-red-500/20"
+          )}
+        >
+          {toast.message}
+        </div>
       )}
     </>
   );
