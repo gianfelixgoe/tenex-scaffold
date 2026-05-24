@@ -12,7 +12,7 @@ Built for speed. Every project that leaves this scaffold looks like it came from
 |---|---|
 | **Clone & Hack** | Have an idea? Duplicate this repo, drop in your brief, and start building. No setup, no boilerplate wrestling. |
 | **Unforgiving Design** | Every project ships with the same premium, dark-mode-first design language. It looks good by default — not "good enough." |
-| **Ship Instantly** | Deploy-ready out of the box. One command to Vercel, Netlify, or any Node host. |
+| **Ship Instantly** | Deploy-ready out of the box to AWS (via SST) or Vercel (for hackathons). |
 
 ---
 
@@ -127,22 +127,32 @@ rm -rf .git && git init
 
 ## Deploy
 
-### Vercel (recommended)
+This scaffold supports two deployment strategies, balancing DevOps visibility with hackathon speed.
+
+### 1. AWS via SST (Primary / DevOps Showcase)
+For production projects, we deploy to your own AWS account using **SST v3 (Ion)**. This uses **OpenNext** under the hood to bundle Next.js into AWS primitives (S3 for assets, Lambda for compute, and CloudFront for CDN/caching).
+
+*   **Setup**: Ensure you have AWS credentials configured locally (`aws configure` or env variables).
+*   **Local Infrastructure Dev**: Run local environment linked to AWS resources:
+    ```bash
+    npx sst dev
+    ```
+*   **Production Deployment**:
+    ```bash
+    npx sst deploy --stage production
+    ```
+*   **Cleanup**:
+    ```bash
+    npx sst remove --stage production
+    ```
+
+### 2. Vercel (Secondary / Hackathon Mode)
+When speed of iteration is the absolute priority, deploy directly to Vercel's managed hosting:
 
 ```bash
 npx vercel
 ```
-
-Or connect your GitHub repo at [vercel.com/new](https://vercel.com/new) for automatic deploys on every push.
-
-### Other platforms
-
-```bash
-npm run build   # Produces optimized production bundle
-npm start       # Starts production server
-```
-
-Works anywhere Node.js runs — Netlify, Railway, Fly.io, Docker, etc.
+Or connect your GitHub repo at [vercel.com/new](https://vercel.com/new) for automated branch deployments.
 
 ---
 
@@ -150,10 +160,13 @@ Works anywhere Node.js runs — Netlify, Railway, Fly.io, Docker, etc.
 
 | Command | Description |
 |---|---|
-| `npm run dev` | Start dev server with hot reload |
-| `npm run build` | Production build |
-| `npm start` | Start production server |
-| `npm run lint` | Run ESLint |
+| `npm run dev` | Start local Next.js dev server |
+| `npm run build` | Production Next.js build |
+| `npm start` | Start production Next.js server locally |
+| `npm run lint` | Run ESLint check |
+| `npx sst dev` | Start local dev linked to AWS resources |
+| `npx sst deploy` | Deploy infrastructure and application to AWS |
+| `npx sst remove` | Tear down AWS deployed infrastructure |
 
 ---
 
